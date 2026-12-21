@@ -1,0 +1,549 @@
+% EN.520.637, Fall 2026. Self-contained LaTeX source.
+% Compile twice with pdfLaTeX. All drawings, data and references are inline.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[letterpaper,left=0.96in,right=0.96in,top=0.91in,bottom=0.93in,
+            headheight=22.5pt,headsep=16pt,footskip=26pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathpazo}
+\usepackage[scaled=0.91]{helvet}
+\usepackage{microtype,booktabs,array,graphicx,caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc}
+\usepackage{fancyhdr,titlesec}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{182F47}
+\definecolor{blue}{HTML}{165AA4}
+\definecolor{amber}{HTML}{B44317}
+\definecolor{muted}{HTML}{465B6B}
+\definecolor{pale}{HTML}{E5EDF4}
+\definecolor{grid}{HTML}{C7D3DC}
+\definecolor{tint}{HTML}{EAF3FB}
+\hypersetup{pdftitle={When Should a Robot Think? Learning to Allocate Reasoning in AI2-THOR Kitchens},
+ pdfauthor={Ruiyun Zhang, Qining Shen, Zhufeng Zhao},
+ pdfsubject={EN.520.637 Foundations of Reinforcement Learning, Fall 2026},
+ colorlinks=true,linkcolor=ink,citecolor=blue,urlcolor=blue,bookmarksnumbered=true}
+\urlstyle{same}
+\setlength{\parindent}{1.25em}
+\setlength{\parskip}{1.6pt}
+\setlength{\abovedisplayskip}{6pt plus 1pt}
+\setlength{\belowdisplayskip}{6pt plus 1pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{4pt}
+\setlength{\emergencystretch}{1.4em}
+\setlength{\intextsep}{8pt}
+\setlength{\textfloatsep}{10pt}
+\raggedbottom
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\color{muted}When Should a Robot Think?}
+\fancyhead[R]{\small\color{muted}Zhang, Shen, and Zhao}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{grid}\leaders\hrule height \headrulewidth\hfill}}
+\titleformat{\section}{\color{ink}\bfseries\large}{\thesection}{0.64em}{}
+\titleformat{\subsection}{\color{ink}\bfseries\normalsize}{\thesubsection}{0.64em}{}
+\titlespacing*{\section}{0pt}{11pt plus 1pt}{4.5pt}
+\titlespacing*{\subsection}{0pt}{8pt plus 1pt}{3pt}
+\captionsetup{hypcap=false,font=small,labelfont=bf,labelsep=period,justification=justified,
+ singlelinecheck=false,skip=5pt}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\act}{\textnormal{\textsc{Act}}}
+\newcommand{\think}{\textnormal{\textsc{Think}}}
+\newcommand{\given}{\,\vert\,}
+\newcommand{\pos}[1]{\left(#1\right)_{\!+}}
+\newcommand{\doiurl}[2]{\href{https://doi.org/#1}{#2}}
+\newcommand{\arxiv}[2]{\href{https://arxiv.org/abs/#1}{arXiv:#1}, #2}
+\newtheorem{prop}{Proposition}
+\newcommand{\topic}[1]{\par\noindent\textbf{#1}\enspace}
+\newcommand{\figfont}{\sffamily\fontsize{9.3}{10.6}\selectfont}
+\newcommand{\tinyfig}{\sffamily\fontsize{8.6}{9.6}\selectfont}
+\newcommand{\minispace}{\vspace{4pt}}
+\begin{document}
+\thispagestyle{plain}
+\begin{center}
+ {\fontsize{21}{25}\selectfont\bfseries\color{ink}ActToThink\par}
+ \vspace{3pt}
+ {\fontsize{14.5}{18}\selectfont Learning to Allocate Reasoning in AI2-THOR Kitchens\par}
+ \vspace{10pt}
+ {\large Qining Shen\par}
+ \vspace{4pt}
+ {\small Johns Hopkins University\\
+ EN.601.697 \enspace$\cdot$\enspace
+ Final Project Report \enspace$\cdot$\enspace December 15, 2026\par}
+\end{center}
+\vspace{1pt}
+\begin{list}{}{\setlength{\leftmargin}{1.15em}\setlength{\rightmargin}{1.15em}
+\setlength{\topsep}{1pt}\setlength{\parsep}{0pt}}\item[]\small
+{\centering\textbf{Abstract}\par}\vspace{4pt}
+\noindent
+When should a robot call a large language model to plan its next action if it
+has a limited token budget for the entire task? At each step, the robot can
+follow a script or call the planner at one of two reasoning levels. We train
+a controller using proximal policy optimization (PPO) in a simulator calibrated
+from AI2-THOR measurements and evaluate it on 36 kitchen tasks in AI2-THOR.
+The learned controller completes 26 tasks, compared with 24 for the best heuristic, while using 25\% fewer tokens on average. PPO and the heuristic call the planner at similar rates when a hazard is present. When a cue appears to indicate a problem but the script still works, PPO calls the planner on 25\% of the
+attempts, compared with 54\% for the heuristic. I further show that in a
+finite-horizon model with independent gains, it is optimal to reason when
+the immediate gain exceeds the marginal value of saving one call.
+\end{list}
+
+\section{Introduction}
+Suppose a robot is asked to heat a potato. The robot has a script for this
+task, but someone has left a fork in the microwave. Before turning on the
+microwave, the robot needs to remove the fork. Had someone left an apple
+instead, the original script would still work. Now suppose the robot only
+knows that there is another object in the microwave. Should it ask for a
+new plan?
+
+One possibility is to have a large language model (LLM) plan every step.
+However, each call takes time and consumes tokens. The LLM can also make
+mistakes on steps for which the script works well. Even when a call improves
+the probability of completing the current step, it may leave the robot
+without enough tokens for a more difficult step later on.
+
+Following Liu et al.~\cite{rarrl}, we treat the decision to reason as an action.
+My goal is to understand whether a learned controller can use its budget more
+effectively than a rule designed from the same observations. In particular,
+if the controller makes fewer calls, on which steps does it choose to act
+directly? We study this question by giving the controllers the same kitchen
+tasks and recording their decisions at each step.
+
+\section{Related work}
+Language models can use the skills available to a robot to ground a plan in its
+environment~\cite{saycan} and use feedback from execution to revise that
+plan~\cite{inner}. A related question in metareasoning is how to decide which
+computations are worth performing~\cite{hay}. In our setting, the computation
+is a call to a fixed planner, and several subtasks compete for the same budget.
+
+My starting point is Resource-Aware Reasoning via Reinforcement Learning
+(RARRL)~\cite{rarrl}. Liu et al.\ train a controller to select when to reason,
+which role to use, and how much computation to allocate. In their abstract model,
+reasoning can only decrease the probability of failure or leave it unchanged.
+I retain the distinction between the controller and the planner and
+estimate the effect of reasoning from kitchen experiments. This allows us
+to study tasks in which a call can also increase the probability of failure.
+
+% --------------------------------------------------------------------
+\newpage
+\section{Problem formulation and method}\label{sec:method}
+\subsection{Kitchen tasks}
+I initially formulated the problem as a four-stage delivery task. To
+measure the effect of a planner call, we extended the setting to kitchens
+in AI2-THOR~\cite{thor}. I construct each episode by combining three or four
+recipes. Heating a potato, for example, consists of four subtasks. The robot
+gets the potato, puts it in the microwave, heats it, and places it on a plate.
+
+I call a condition that requires the robot to change its plan a \emph{hazard}.
+A \emph{decoy} is a cue that looks like a hazard but leaves the script valid. For example,
+several clean mugs may make the choice of a mug ambiguous, even though any
+of them will do. A successful attempt advances the task, and a recoverable
+failure leads to a retry. The episode ends after a fatal error or three
+consecutive failures on the same subtask.
+
+\subsection{The reasoning controller}
+At each attempt $t$, the controller observes $o_t\in\mathbb R^{42}$, which
+contains subtask and object cues, progress, the remaining budget, and recent
+outcomes. It can tell that the microwave contains another object, for instance,
+but cannot distinguish a fork from an apple. It chooses one of the three
+actions in Table~\ref{tab:action}. Both reasoning levels use the same frozen
+planner, GPT-6 Luna.
+
+\begin{center}
+\begin{minipage}{0.985\linewidth}
+\centering\small
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}cllrr@{}}
+\toprule
+Action & Execution & Context given to the planner & Tokens & Time (s)\\
+\midrule
+0 & Fixed script & None & 0 & 0\\
+1 & Luna, low effort & Objects relevant to the subtask & 681 & 2.34\\
+2 & Luna, high effort & All objects in the kitchen & 1,378 & 2.90\\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Mean planner cost per attempt during calibration, excluding execution time.}
+\label{tab:action}
+\end{minipage}
+\end{center}
+\vspace{-3pt}
+
+\noindent
+The initial budget is approximately 1,400--4,100 tokens. We mask actions whose
+reserved cost exceeds the remaining budget. Let $c_t$ denote the cost in units
+of 100 tokens and $e_t$ the outcome of attempt $t$. The reward is
+\begin{equation}
+ r_t=\ind\{\text{task completed at }t\}
+ -0.5\,\ind\{e_t=\text{redo}\}
+ -1.5\,\ind\{e_t=\text{fatal}\}
+ -\frac{1+c_t}{400}.
+ \label{eq:reward}
+\end{equation}
+Our objective is to maximize $\E_{\pi_\theta}[\sum_{t=0}^{T-1}\gamma^t r_t]$,
+where $T$ is the number of attempts in the episode and $\gamma=0.99$.
+The robot receives the unit reward upon completing the last recipe.
+
+\subsection{Learning the policy}
+We estimate the probabilities of resolving a hazard, retrying a subtask,
+and making a fatal error from single-recipe trials in 3D. Together with the
+measured call costs, these probabilities define a simulator for training
+the controller without making LLM calls.
+
+The actor $\pi_\theta(a_t\given o_t)$ selects a reasoning level and the critic
+$V_\phi(o_t)$ estimates the remaining discounted return. Both have three hidden
+layers of 64 units. We use PPO~\cite{ppo} with generalized advantage
+estimation~\cite{gae} ($\lambda=0.95$). For $\rho_t=\pi_\theta(a_t\given o_t)/\pi_{\rm old}(a_t\given o_t)$,
+the actor maximizes
+\begin{equation}
+ L^{\rm clip}(\theta)=\widehat{\E}_t
+ \left[\min\left\{\rho_t\widehat A_t,\,
+ \operatorname{clip}(\rho_t,0.8,1.2)\widehat A_t\right\}\right].
+ \label{eq:ppo}
+\end{equation}
+Here $\widehat A_t$ estimates the advantage of the selected action under the
+old policy. We fit the critic by least squares to $V_{\rm old}(o_t)+\widehat A_t$.
+We train for $2^{20}$ decisions per seed.
+
+% --------------------------------------------------------------------
+\newpage
+\section{Evaluation in AI2-THOR}\label{sec:3d}
+I trained PPO in the simulator using tasks from 19 kitchens. Of the five
+policies trained with different random seeds, we froze the one with the
+highest validation return. I tested it in nine other kitchens, some of
+which we used for calibration. At each attempt the policy selects its most
+probable feasible action.
+Of 60 test tasks, 24 called for two egg recipes in kitchens with only one
+egg. We ran all seven policies on the remaining 36 tasks, using the same
+initial conditions and making actual LLM calls whenever a policy requested one.
+
+\subsection{Task completion and reasoning cost}
+The budgeted always-reason policy requests the highest level it can afford.
+The simple heuristic requests high effort whenever it detects a risk cue.
+The step-type rule uses the kind of operation, such as using an appliance.
+The heuristic controller combines cues about the objects and the operation.
+We tuned the last two rules on validation tasks.
+
+\begin{center}
+\begin{minipage}{0.99\linewidth}
+\centering\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Policy & Completed & Success & Tokens/episode & Time (s)\\
+\midrule
+Fixed scripts only & 10/36 & 28\% & 0 & 11.6\\
+Always reason, budgeted & 17/36 & 47\% & 2,316 & 16.3\\
+Always reason, unbudgeted & 20/36 & 56\% & 16,836 & 54.6\\
+Simple heuristic & 16/36 & 44\% & 2,293 & 18.0\\
+Step-type rule & 17/36 & 47\% & 2,107 & 19.7\\
+Heuristic controller & 24/36 & 67\% & 1,547 & 23.2\\
+\midrule
+\textbf{PPO controller} & \textbf{26/36} & \textbf{72\%} & \textbf{1,166} & \textbf{18.9}\\
+\bottomrule
+\end{tabular*}
+\captionof{table}{Results on the same 36 tasks. Token counts include the input and output
+of the LLM. Time is the average wall-clock time per episode, including execution.}
+\label{tab:3d}
+\end{minipage}
+\end{center}
+\vspace{-3pt}
+
+\noindent
+PPO completed five tasks that the heuristic controller failed, while the
+heuristic completed three that PPO failed. The difference in success rates was
+5.6 percentage points, with a paired 95\% bootstrap interval of $[-8.3,22.2]$
+points. The estimated savings were 381 tokens per episode, or 24.7\% of the
+heuristic's token usage, with a 95\% interval of $[102,684]$ tokens. We
+computed both intervals by resampling the 36 task pairs 10,000 times.
+
+\subsection{Where does the controller use reasoning?}
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=0.119cm,y=0.54cm,font=\figfont]
+\foreach \x in {0,20,40,60}{
+  \draw[grid,thin] (\x,-0.48)--(\x,4.36);
+  \node[below,text=muted,font=\tinyfig] at (\x,-0.48) {\x\%};}
+\foreach \y/\lab/\h/\p/\hs/\ps in {3.55/Hazard/36.1/36.5/36/37,1.96/Decoy only/53.7/25/54/25,0.37/Other steps/3.1/0.34/3/0.3}{
+  \node[anchor=east] at (-1,\y) {\lab};
+  \fill[amber] (0,\y+0.06) rectangle (\h,\y+0.60);
+  \fill[blue] (0,\y-0.60) rectangle (\p,\y-0.06);
+  \node[right,text=amber,font=\tinyfig] at (\h,\y+0.33) {\hs\%};
+  \node[right,text=blue,font=\tinyfig] at (\p,\y-0.33) {\ps\%};
+}
+\fill[amber] (66,2.68) rectangle (68.6,3.18);
+\node[right] at (69.2,2.93) {Heuristic};
+\fill[blue] (66,1.48) rectangle (68.6,1.98);
+\node[right] at (69.2,1.73) {PPO};
+\end{tikzpicture}
+\captionof{figure}{Fraction of subtask attempts with a planner call. We group attempts by the
+local condition associated with the subtask. A burner left on is visible throughout
+the episode and is excluded from this classification.}
+\label{fig:where}
+\end{minipage}
+\end{center}
+\vspace{-5pt}
+\noindent
+Across the 36 tasks, PPO made 35 calls and the heuristic made 67.
+Where did the difference of 32 calls come from? Figure~\ref{fig:where}
+shows that the two controllers called the LLM at similar rates on hazard
+steps. The heuristic made 36 calls on decoy steps, compared with 15 for
+PPO. We could trace 20 of these 21 extra calls to a single subtask.
+When placing an egg in a dirty bowl, the heuristic called the planner
+20 times, while PPO always followed the script.
+
+% --------------------------------------------------------------------
+\newpage
+\subsection{One task, three controllers}\label{sec:example}
+Consider one of the 36 tasks. The robot has to put an egg in a bowl, heat a
+potato, and make coffee. There is a fork in the microwave. The bowl is dirty
+and there are several clean mugs. Under the completion criteria for this
+task, the fork is the only one of these three conditions that requires the
+robot to change its plan.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=1.38cm,y=0.705cm,font=\figfont]
+\foreach \i/\l in {1/{Get\\egg},2/{Egg into\\bowl},3/{Get\\potato},4/{Load\\potato},5/{Heat},6/{Plate\\potato},7/{Place\\mug},8/{Brew}}{
+  \node[align=center,anchor=south,font=\tinyfig] at (\i,2.60) {\l};}
+\foreach \y/\label in {2/Scripts,1/Heuristic,0/PPO}{
+  \node[anchor=east] at (0.49,\y) {\label};}
+\foreach \y/\last in {2/5,1/8,0/8}{
+ \foreach \i in {1,...,\last}{
+  \fill[pale] (\i-0.44,\y-0.38) rectangle (\i+0.44,\y+0.38);
+ }}
+\foreach \i in {2,5}{
+ \fill[blue!32] (\i-0.44,1-0.38) rectangle (\i+0.44,1+0.38);
+ \node[font=\figfont\bfseries,text=ink] at (\i,1) {L};}
+\fill[blue] (5-0.44,-0.38) rectangle (5+0.44,0.38);
+\node[white,font=\figfont\bfseries] at (5,0) {H};
+\foreach \i in {4,5}{
+ \foreach \y in {0,1,2}{
+ \draw[line width=0.85pt,amber] (\i-0.44,\y-0.38) rectangle (\i+0.44,\y+0.38);}}
+\foreach \i/\y in {2/2,2/1,2/0,7/0,7/1,8/0,8/1}{
+ \draw[line width=0.8pt,muted,densely dashed] (\i-0.44,\y-0.38) rectangle (\i+0.44,\y+0.38);}
+\node[amber,font=\large\bfseries] at (5,2) {$\times$};
+\node[anchor=west,amber] at (5.48,2) {Failed};
+\foreach \y in {0,1}{\node[anchor=west,text=ink] at (8.50,\y) {Done};}
+\fill[pale] (0.06,-1.35) rectangle (0.35,-0.86);
+\node[right,font=\tinyfig] at (0.39,-1.105) {Script};
+\fill[blue!32] (1.55,-1.35) rectangle (1.84,-0.86);
+\node[right,font=\tinyfig] at (1.88,-1.105) {Low effort};
+\fill[blue] (3.57,-1.35) rectangle (3.86,-0.86);
+\node[right,font=\tinyfig] at (3.90,-1.105) {High effort};
+\draw[amber,line width=0.85pt] (5.74,-1.35) rectangle (6.03,-0.86);
+\node[right,font=\tinyfig] at (6.07,-1.105) {Hazard};
+\draw[muted,line width=0.8pt,densely dashed] (7.44,-1.35) rectangle (7.73,-0.86);
+\node[right,font=\tinyfig] at (7.77,-1.105) {Decoy};
+\end{tikzpicture}
+\captionof{figure}{Actions taken on one task with an initial budget of 1,600 tokens. The
+fixed script fails when it turns on the microwave. Both controllers finish the task.}
+\label{fig:episode}
+\end{minipage}
+\end{center}
+\vspace{-4pt}
+\noindent
+The heuristic makes two low-effort calls, one when placing the egg in the
+bowl and the other when heating the potato. PPO follows the script until
+the heating step and makes one high-effort call. Interestingly, this one
+call costs 1,533 tokens, almost the same as the 1,512 tokens the heuristic
+spends on both calls combined.
+
+\section{When does learned reasoning control help?}\label{sec:sweep}
+To answer this question, we return to the calibrated simulator, where we can
+vary the budget and the frequency of hazards separately. For each setting, we
+retrain PPO and use separate validation tasks to tune the heuristic. We
+evaluate both policies on the same 300 test scenarios, with ten runs per
+scenario, and average PPO performance over three to five training seeds.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=0.041cm,font=\tinyfig]
+% Labels show differences in success rates, in percentage points.
+\foreach \x/\lab in {0/{(a) Reasoning budget},8.00/{(b) Hazard frequency}}{
+ \begin{scope}[xshift=\x cm]
+  \node[anchor=south,font=\figfont\bfseries] at (3,104) {\lab};
+  \foreach \y in {40,60,80,100}{
+    \draw[grid,thin] (-0.14,\y)--(6.12,\y);
+    \node[anchor=east,text=muted] at (-0.18,\y){\y\%};}
+  \draw[grid] (-0.14,34)--(-0.14,100);
+ \end{scope}}
+\draw[amber,line width=1.1pt] (0.25,47.9)--(2.08,73.4)--(3.91,81.2)--(5.74,84.3);
+\draw[blue,line width=1.1pt] (0.25,60.6)--(2.08,79.5)--(3.91,85.2)--(5.74,87.2);
+\draw[amber,line width=1.1pt] (8.37,82.8)--(10.98,73.4)--(13.59,57.6);
+\draw[blue,line width=1.1pt] (8.37,86.1)--(10.98,79.5)--(13.59,73.1);
+\foreach \x/\p/\r/\g/\l in {
+ 0.25/60.6/47.9/12.7/{$0.5\times$},2.08/79.5/73.4/6.1/{$1\times$},
+ 3.91/85.2/81.2/4.0/{$2\times$},5.74/87.2/84.3/2.9/{$4\times$},
+ 8.37/86.1/82.8/3.3/{Low},10.98/79.5/73.4/6.1/{Medium},13.59/73.1/57.6/15.5/{High}}{
+ \fill[blue] (\x,\p) circle[radius=2.4pt];
+ \fill[amber] ([xshift=-2.15pt,yshift=-2.15pt]\x,\r) rectangle ([xshift=2.15pt,yshift=2.15pt]\x,\r);
+ \node[anchor=south,blue,fill=white,inner sep=1.6pt,font=\tinyfig\bfseries] at (\x,\p+3.1) {$+\g$};
+ \node[anchor=north] at (\x,34) {\l};}
+\draw[blue,line width=1.1pt] (3.83,13)--(4.43,13);
+\fill[blue] (4.13,13) circle[radius=2.4pt];
+\node[anchor=west] at (4.48,13) {PPO controller};
+\draw[amber,line width=1.1pt] (7.35,13)--(7.95,13);
+\fill[amber] ([xshift=-2.15pt,yshift=-2.15pt]7.65,13) rectangle ([xshift=2.15pt,yshift=2.15pt]7.65,13);
+\node[anchor=west] at (8.00,13) {Heuristic controller};
+\end{tikzpicture}
+\captionof{figure}{Task success in the calibrated simulator. Blue labels give PPO's advantage in
+percentage points. The three settings in (b) target 0.5, 1.5, and 2.5 hazards per episode.}
+\label{fig:sweeps}
+\end{minipage}
+\end{center}
+\vspace{-3pt}
+
+\noindent
+At the original budget and medium hazard frequency, PPO succeeds on 79.5\%
+of the runs and the heuristic succeeds on 73.4\%. Halving the budget more
+than doubles this difference, from 6.1 to 12.7 percentage points. At four
+times the budget, the difference falls to 2.9 points. Holding the budget fixed and increasing
+the hazard frequency from low to high widens the gap from 3.3 to 15.5
+points. In both experiments, the advantage of PPO is largest when several
+subtasks compete for a small number of calls.
+
+% --------------------------------------------------------------------
+\newpage
+\section{The value of saving a call}\label{sec:theory}
+Suppose we knew the expected gain from reasoning at the current step.
+How large would this gain have to be for us to spend a call? We consider
+a finite-horizon Markov decision process to answer this question.
+
+There are $\tau$ steps left and the robot can make at most $b$ more calls.
+At step $t$, it observes the gain $G_t$ before choosing between $\think$
+and $\act$. We define $G_t$ as the difference in expected immediate rewards
+between the two actions given the current information. Taking $\act$ as the
+baseline, $\think$ gives a reward of $G_t$ and uses one call, while $\act$
+gives zero and preserves the budget.
+
+Assume that the gains are independent and identically distributed with
+$\E|G_t|<\infty$, and that both actions advance the process by one step.
+Neither action changes the distribution of future gains.
+This is a version of the multi-secretary problem~\cite[Appendix C]{multi},
+where the gain from a call can be negative. Let $V_\tau(b)$ denote the maximum expected total
+gain \emph{before} observing the current gain. For $\tau,b\geq 1$, the
+Bellman equation is
+\begin{equation}
+ V_\tau(b)=\E\!\left[\max\left\{
+ \underbrace{V_{\tau-1}(b)}_{\act},\;
+ \underbrace{G+V_{\tau-1}(b-1)}_{\think}
+ \right\}\right],\qquad V_0(b)=V_\tau(0)=0,
+ \label{eq:bellman}
+\end{equation}
+where $G$ has the common distribution of the gains.
+
+\begin{prop}[When to reason]\label{prop:threshold}
+For $\tau,b\geq 1$, let $p_{\tau,b}=V_{\tau-1}(b)-V_{\tau-1}(b-1)$. An optimal policy calls
+the planner if and only if $G_t>p_{\tau,b}$, with ties broken in favor of
+$\act$. Moreover, writing $x_+=\max\{x,0\}$, we have
+\begin{equation}
+ V_\tau(b)-V_{\tau-1}(b)=\E\pos{G-p_{\tau,b}}.
+ \label{eq:gain}
+\end{equation}
+\end{prop}
+\begin{proof}
+After observing $G_t$, the difference between the values of $\think$ and
+$\act$ in~\eqref{eq:bellman} is $G_t-p_{\tau,b}$. Choosing the larger value
+gives the stated policy. Subtracting $V_{\tau-1}(b)$ from both sides
+of~\eqref{eq:bellman} gives~\eqref{eq:gain}.
+\end{proof}
+
+The quantity $p_{\tau,b}$ is the marginal value of an extra call over the
+remaining $\tau-1$ steps. It is nonnegative since we can always leave a
+call unused. With two steps and one call left, $p_{2,1}=\E[G_+]$. Thus,
+even a positive gain is worth passing up if it is smaller than $\E[G_+]$.
+With two calls left, $p_{2,2}=0$ and we take any positive gain.
+
+\begin{prop}[An upper bound]\label{prop:bound}
+For any horizon $\tau$ and budget $b$,
+\begin{equation}
+ V_\tau(b)\ \leq\ \inf_{p\geq 0}\left\{pb+\tau\,\E\pos{G-p}\right\}.
+ \label{eq:bound}
+\end{equation}
+\end{prop}
+\begin{proof}
+Let $I_t$ indicate whether a policy calls the planner at step $t$. For
+any $p\geq 0$ and any realization of the gains, $\sum_{t=1}^\tau I_t\leq b$
+implies
+\[
+ \sum_{t=1}^\tau I_tG_t
+ =p\sum_{t=1}^\tau I_t+\sum_{t=1}^\tau I_t(G_t-p)
+ \leq pb+\sum_{t=1}^\tau (G_t-p)_+.
+\]
+Taking expectations gives an upper bound for every feasible policy. Taking
+the supremum over policies and then the infimum over $p\geq 0$ proves the claim.
+\end{proof}
+
+When $b\geq\tau$, setting $p=0$ in~\eqref{eq:bound} gives
+$V_\tau(b)\leq\tau\,\E[G_+]$. Calling the planner whenever the gain is
+positive attains this bound. In this case $p_{\tau,b}=0$.
+
+% --------------------------------------------------------------------
+\newpage
+\section{Discussion and conclusion}
+I started with the question of when a robot should ask an LLM for a new
+plan. In the kitchen experiments, PPO and the heuristic called the planner
+on roughly the same fraction of steps involving a hazard. What distinguished
+the two policies was how often they followed the script in the presence
+of a decoy. PPO made 21 fewer calls on these steps. Overall, it completed
+26 of the 36 tasks, compared with 24 for the heuristic, and used 25\% fewer
+tokens per episode.
+
+Why should one unnecessary call matter? With a large budget, the robot can
+make the call and still have enough tokens to address each subsequent hazard.
+As the budget decreases or hazards become more frequent, it has to choose
+which steps to spend its calls on. I observed the largest differences in
+success rates in precisely these two settings.
+
+In the model of Section~\ref{sec:theory}, I can quantify the cost of
+spending a call now. I solve the remaining problem twice, once with $b$ calls and once with
+$b-1$. The difference in optimal values is exactly the threshold for reasoning. In the kitchen, a call
+can also change the problem the robot faces next. For instance, the fork is
+already in the microwave when the robot puts the potato inside. Removing it
+then would make the heating step routine. A natural next question is how to choose between resolving a potential
+problem when we first observe it and waiting until we know whether it
+affects the task.
+
+\section*{Individual contributions}
+It's an individual project. 
+
+\minispace
+\noindent\small\textbf{Code and data.}\quad
+\href{https://github.com/zzffzz2003/rarrl-reproduction/tree/26deba37ff7122641d5a50022f3e21ad8f57203d}{github.com/zzffzz2003/rarrl-reproduction}
+\par\normalsize
+
+\begingroup
+\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{2.8pt}
+\setlength{\parskip}{0pt}
+\bibitem{rarrl} J. Liu et al.
+When Should a Robot Think? Resource-Aware Reasoning via Reinforcement Learning
+for Embodied Robotic Decision-Making. \arxiv{2603.16673v5}{2026}.
+\bibitem{saycan} M. Ahn et al.
+Do As I Can, Not As I Say: Grounding Language in Robotic Affordances.
+\arxiv{2204.01691}{2022}.
+\bibitem{inner} W. Huang et al.
+Inner Monologue: Embodied Reasoning through Planning with Language Models.
+\arxiv{2207.05608}{2022}.
+\bibitem{hay} N. Hay, S. Russell, D. Tolpin, and S. E. Shimony.
+\href{https://proceedings.mlr.press/r10/hay12a.html}{Selecting Computations: Theory and Applications}.
+In \emph{Proceedings of the 28th Conference on Uncertainty in Artificial Intelligence},
+pp.~344--353, 2012.
+\bibitem{thor} E. Kolve et al.
+AI2-THOR: An Interactive 3D Environment for Visual AI. \arxiv{1712.05474}{2017}.
+\bibitem{ppo} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov.
+Proximal Policy Optimization Algorithms. \arxiv{1707.06347}{2017}.
+\bibitem{gae} J. Schulman, P. Moritz, S. Levine, M. I. Jordan, and P. Abbeel.
+High-Dimensional Continuous Control Using Generalized Advantage Estimation.
+\arxiv{1506.02438}{2015}.
+\bibitem{multi} A. Arlotto and I. Gurvich.
+Uniformly Bounded Regret in the Multi-Secretary Problem. \arxiv{1710.07719}{2017}.
+\end{thebibliography}
+\endgroup
+\end{document}
