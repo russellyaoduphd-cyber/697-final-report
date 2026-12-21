@@ -37,11 +37,8 @@
 \raggedbottom
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\itshape\color{muted}When Should a Robot Think?}
-\fancyhead[R]{\small\color{muted}Zhang, Shen, and Zhao}
 \fancyfoot[C]{\small\thepage}
-\renewcommand{\headrulewidth}{0.35pt}
-\renewcommand{\headrule}{\hbox to\headwidth{\color{grid}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\headrulewidth}{0pt}
 \titleformat{\section}{\color{ink}\bfseries\large}{\thesection}{0.64em}{}
 \titleformat{\subsection}{\color{ink}\bfseries\normalsize}{\thesubsection}{0.64em}{}
 \titlespacing*{\section}{0pt}{11pt plus 1pt}{4.5pt}
@@ -81,7 +78,7 @@
 \noindent
 When should a robot call a large language model to plan its next action if it
 has a limited token budget for the entire task? At each step, the robot can
-follow a script or call the planner at one of two reasoning levels. We train
+follow a script or call the planner at one of two reasoning levels. I train
 a controller using proximal policy optimization (PPO) in a simulator calibrated
 from AI2-THOR measurements and evaluate it on 36 kitchen tasks in AI2-THOR.
 The learned controller completes 26 tasks, compared with 24 for the best heuristic, while using 25\% fewer tokens on average. PPO and the heuristic call the planner at similar rates when a hazard is present. When a cue appears to indicate a problem but the script still works, PPO calls the planner on 25\% of the
@@ -104,11 +101,11 @@ mistakes on steps for which the script works well. Even when a call improves
 the probability of completing the current step, it may leave the robot
 without enough tokens for a more difficult step later on.
 
-Following Liu et al.~\cite{rarrl}, we treat the decision to reason as an action.
+Following Liu et al.~\cite{rarrl}, I treat the decision to reason as an action.
 My goal is to understand whether a learned controller can use its budget more
 effectively than a rule designed from the same observations. In particular,
 if the controller makes fewer calls, on which steps does it choose to act
-directly? We study this question by giving the controllers the same kitchen
+directly? I study this question by giving the controllers the same kitchen
 tasks and recording their decisions at each step.
 
 \section{Related work}
@@ -131,7 +128,7 @@ to study tasks in which a call can also increase the probability of failure.
 \section{Problem formulation and method}\label{sec:method}
 \subsection{Kitchen tasks}
 I initially formulated the problem as a four-stage delivery task. To
-measure the effect of a planner call, we extended the setting to kitchens
+measure the effect of a planner call, I extended the setting to kitchens
 in AI2-THOR~\cite{thor}. I construct each episode by combining three or four
 recipes. Heating a potato, for example, consists of four subtasks. The robot
 gets the potato, puts it in the microwave, heats it, and places it on a plate.
@@ -171,7 +168,7 @@ Action & Execution & Context given to the planner & Tokens & Time (s)\\
 \vspace{-3pt}
 
 \noindent
-The initial budget is approximately 1,400--4,100 tokens. We mask actions whose
+The initial budget is approximately 1,400--4,100 tokens. I mask actions whose
 reserved cost exceeds the remaining budget. Let $c_t$ denote the cost in units
 of 100 tokens and $e_t$ the outcome of attempt $t$. The reward is
 \begin{equation}
@@ -186,14 +183,14 @@ where $T$ is the number of attempts in the episode and $\gamma=0.99$.
 The robot receives the unit reward upon completing the last recipe.
 
 \subsection{Learning the policy}
-We estimate the probabilities of resolving a hazard, retrying a subtask,
+I estimate the probabilities of resolving a hazard, retrying a subtask,
 and making a fatal error from single-recipe trials in 3D. Together with the
 measured call costs, these probabilities define a simulator for training
 the controller without making LLM calls.
 
 The actor $\pi_\theta(a_t\given o_t)$ selects a reasoning level and the critic
 $V_\phi(o_t)$ estimates the remaining discounted return. Both have three hidden
-layers of 64 units. We use PPO~\cite{ppo} with generalized advantage
+layers of 64 units. I use PPO~\cite{ppo} with generalized advantage
 estimation~\cite{gae} ($\lambda=0.95$). For $\rho_t=\pi_\theta(a_t\given o_t)/\pi_{\rm old}(a_t\given o_t)$,
 the actor maximizes
 \begin{equation}
@@ -203,19 +200,19 @@ the actor maximizes
  \label{eq:ppo}
 \end{equation}
 Here $\widehat A_t$ estimates the advantage of the selected action under the
-old policy. We fit the critic by least squares to $V_{\rm old}(o_t)+\widehat A_t$.
-We train for $2^{20}$ decisions per seed.
+old policy. I fit the critic by least squares to $V_{\rm old}(o_t)+\widehat A_t$.
+I train for $2^{20}$ decisions per seed.
 
 % --------------------------------------------------------------------
 \newpage
 \section{Evaluation in AI2-THOR}\label{sec:3d}
 I trained PPO in the simulator using tasks from 19 kitchens. Of the five
-policies trained with different random seeds, we froze the one with the
+policies trained with different random seeds, I froze the one with the
 highest validation return. I tested it in nine other kitchens, some of
-which we used for calibration. At each attempt the policy selects its most
+which I used for calibration. At each attempt the policy selects its most
 probable feasible action.
 Of 60 test tasks, 24 called for two egg recipes in kitchens with only one
-egg. We ran all seven policies on the remaining 36 tasks, using the same
+egg. I ran all seven policies on the remaining 36 tasks, using the same
 initial conditions and making actual LLM calls whenever a policy requested one.
 
 \subsection{Task completion and reasoning cost}
@@ -223,7 +220,7 @@ The budgeted always-reason policy requests the highest level it can afford.
 The simple heuristic requests high effort whenever it detects a risk cue.
 The step-type rule uses the kind of operation, such as using an appliance.
 The heuristic controller combines cues about the objects and the operation.
-We tuned the last two rules on validation tasks.
+I tuned the last two rules on validation tasks.
 
 \begin{center}
 \begin{minipage}{0.99\linewidth}
@@ -255,7 +252,7 @@ PPO completed five tasks that the heuristic controller failed, while the
 heuristic completed three that PPO failed. The difference in success rates was
 5.6 percentage points, with a paired 95\% bootstrap interval of $[-8.3,22.2]$
 points. The estimated savings were 381 tokens per episode, or 24.7\% of the
-heuristic's token usage, with a 95\% interval of $[102,684]$ tokens. We
+heuristic's token usage, with a 95\% interval of $[102,684]$ tokens. I
 computed both intervals by resampling the 36 task pairs 10,000 times.
 
 \subsection{Where does the controller use reasoning?}
@@ -278,7 +275,7 @@ computed both intervals by resampling the 36 task pairs 10,000 times.
 \fill[blue] (66,1.48) rectangle (68.6,1.98);
 \node[right] at (69.2,1.73) {PPO};
 \end{tikzpicture}
-\captionof{figure}{Fraction of subtask attempts with a planner call. We group attempts by the
+\captionof{figure}{Fraction of subtask attempts with a planner call. I group attempts by the
 local condition associated with the subtask. A burner left on is visible throughout
 the episode and is excluded from this classification.}
 \label{fig:where}
@@ -290,7 +287,7 @@ Across the 36 tasks, PPO made 35 calls and the heuristic made 67.
 Where did the difference of 32 calls come from? Figure~\ref{fig:where}
 shows that the two controllers called the LLM at similar rates on hazard
 steps. The heuristic made 36 calls on decoy steps, compared with 15 for
-PPO. We could trace 20 of these 21 extra calls to a single subtask.
+PPO. I could trace 20 of these 21 extra calls to a single subtask.
 When placing an egg in a dirty bowl, the heuristic called the planner
 20 times, while PPO always followed the script.
 
@@ -353,9 +350,9 @@ call costs 1,533 tokens, almost the same as the 1,512 tokens the heuristic
 spends on both calls combined.
 
 \section{When does learned reasoning control help?}\label{sec:sweep}
-To answer this question, we return to the calibrated simulator, where we can
-vary the budget and the frequency of hazards separately. For each setting, we
-retrain PPO and use separate validation tasks to tune the heuristic. We
+To answer this question, I return to the calibrated simulator, where I can
+vary the budget and the frequency of hazards separately. For each setting, I
+retrain PPO and use separate validation tasks to tune the heuristic. I
 evaluate both policies on the same 300 test scenarios, with ten runs per
 scenario, and average PPO performance over three to five training seeds.
 
@@ -410,13 +407,13 @@ subtasks compete for a small number of calls.
 % --------------------------------------------------------------------
 \newpage
 \section{The value of saving a call}\label{sec:theory}
-Suppose we knew the expected gain from reasoning at the current step.
-How large would this gain have to be for us to spend a call? We consider
+Suppose I knew the expected gain from reasoning at the current step.
+How large would this gain have to be for us to spend a call? I consider
 a finite-horizon Markov decision process to answer this question.
 
 There are $\tau$ steps left and the robot can make at most $b$ more calls.
 At step $t$, it observes the gain $G_t$ before choosing between $\think$
-and $\act$. We define $G_t$ as the difference in expected immediate rewards
+and $\act$. I define $G_t$ as the difference in expected immediate rewards
 between the two actions given the current information. Taking $\act$ as the
 baseline, $\think$ gives a reward of $G_t$ and uses one call, while $\act$
 gives zero and preserves the budget.
@@ -440,7 +437,7 @@ where $G$ has the common distribution of the gains.
 \begin{prop}[When to reason]\label{prop:threshold}
 For $\tau,b\geq 1$, let $p_{\tau,b}=V_{\tau-1}(b)-V_{\tau-1}(b-1)$. An optimal policy calls
 the planner if and only if $G_t>p_{\tau,b}$, with ties broken in favor of
-$\act$. Moreover, writing $x_+=\max\{x,0\}$, we have
+$\act$. Moreover, writing $x_+=\max\{x,0\}$, I have
 \begin{equation}
  V_\tau(b)-V_{\tau-1}(b)=\E\pos{G-p_{\tau,b}}.
  \label{eq:gain}
@@ -454,10 +451,10 @@ of~\eqref{eq:bellman} gives~\eqref{eq:gain}.
 \end{proof}
 
 The quantity $p_{\tau,b}$ is the marginal value of an extra call over the
-remaining $\tau-1$ steps. It is nonnegative since we can always leave a
+remaining $\tau-1$ steps. It is nonnegative since I can always leave a
 call unused. With two steps and one call left, $p_{2,1}=\E[G_+]$. Thus,
 even a positive gain is worth passing up if it is smaller than $\E[G_+]$.
-With two calls left, $p_{2,2}=0$ and we take any positive gain.
+With two calls left, $p_{2,2}=0$ and I take any positive gain.
 
 \begin{prop}[An upper bound]\label{prop:bound}
 For any horizon $\tau$ and budget $b$,
@@ -506,7 +503,7 @@ $b-1$. The difference in optimal values is exactly the threshold for reasoning. 
 can also change the problem the robot faces next. For instance, the fork is
 already in the microwave when the robot puts the potato inside. Removing it
 then would make the heating step routine. A natural next question is how to choose between resolving a potential
-problem when we first observe it and waiting until we know whether it
+problem when I first observe it and waiting until I know whether it
 affects the task.
 
 \section*{Individual contributions}
